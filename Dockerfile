@@ -1,14 +1,15 @@
-# ===============================
-# 1️⃣ Build Stage
-# ===============================
+# Use official Eclipse Temurin JDK 17 image
 FROM eclipse-temurin:17-jdk-jammy AS builder
 
-# Set working directory inside container
+# Set working directory
 WORKDIR /app
 
-# Copy Maven files first (for caching)
+# Copy Maven wrapper and pom.xml
 COPY mvnw mvnw.cmd pom.xml ./
 COPY .mvn .mvn
+
+# Give execute permission to Maven wrapper
+RUN chmod +x mvnw
 
 # Download dependencies (offline build prep)
 RUN ./mvnw dependency:go-offline -B
@@ -16,22 +17,16 @@ RUN ./mvnw dependency:go-offline -B
 # Copy the source code
 COPY src src
 
-# Package the Spring Boot app (skip tests for speed)
-RUN ./mvnw clean package -DskipTests
+# Package the Spring Boot app
+RUN ./mvnw package -DskipTests
 
-# ===============================
-# 2️⃣ Runtime Stage
-# ===============================
+# Use a smaller runtime image
 FROM eclipse-temurin:17-jre-jammy
-
-# Set working directory for runtime
 WORKDIR /app
+COPY --from=builder /app/target/*.jar app.jar
 
-# Copy the packaged JAR from the builder stage
-COPY --from=builder /app/target/sudoku-0.0.1-SNAPSHOT.jar app.jar
-
-# Expose the port used by Spring Boot
+# Expose port 8080
 EXPOSE 8080
 
-# Run the Spring Boot application
+# Run the JAR
 ENTRYPOINT ["java", "-jar", "app.jar"]
